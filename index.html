@@ -51,6 +51,11 @@ code{font-size:13px;overflow-wrap:anywhere}
 <button class="alt" id="demo">載入模擬報告</button>
 <button class="alt" id="clear">全部清除</button>
 </div>
+<div class="bar" style="margin-top:6px">
+<label>正式表單密碼<input id="pw" type="password" autocomplete="off" size="16" placeholder="輸入後按 Enter"></label>
+<button class="alt" id="unlock">解鎖</button>
+<span class="note" id="target" style="align-self:center"></span>
+</div>
 </header>
 <main>
 <div class="grid">
@@ -63,7 +68,7 @@ code{font-size:13px;overflow-wrap:anywhere}
 </div>
 </div>
 <div class="panel" style="margin-top:18px"><h2>3. 輸出</h2>
-<p class="note">先核對每一列（紅色列一定要看原報告），再輸出。缺值用譯碼簿的缺值碼：999 遺漏值、888 不知道、777 跳答。</p>
+<p class="note">先核對每一列（紅色列一定要看原報告），再輸出。沒找到的項目會留空，表單上那格就不填。</p>
 <div class="out">
 <button id="copyRow">複製成一列（貼到 Excel 檢驗項目）</button>
 <button id="copyList" class="alt">複製成兩欄清單</button>
@@ -80,8 +85,20 @@ code{font-size:13px;overflow-wrap:anywhere}
 </ol>
 <p class="note">代碼：<span id="codes"></span></p>
 <label style="margin-top:8px">預先填入連結<input id="tpl" style="width:100%" placeholder="https://docs.google.com/forms/d/e/.../viewform?usp=pp_url&entry.123=SID&..."></label>
-<div class="out"><button id="saveTpl" class="alt">儲存對應</button></div>
+<p class="note">也可以直接貼上用 F12 讀出的題目資料（<code>{"t":…</code> 開頭那段），會依題目名稱自動對應。</p>
+<div class="out"><button id="saveTpl" class="alt">儲存對應</button><button id="resetTpl" class="alt">改回內建表單</button></div>
 <div class="msg" id="tplMsg"></div>
+<h3 style="font-size:15px;margin:16px 0 4px">產生加密設定（在自己的電腦做，只需一次）</h3>
+<ol>
+<li>貼上用 F12 讀出的正式表單題目資料（<code>{"t":…</code> 開頭那段）。</li>
+<li>自己設一組密碼（至少 10 碼，例如三個英文單字 <code>tiger-lamp-river</code>），輸入兩次。</li>
+<li>按「產生」，把下面那串亂碼複製，貼到 GitHub 上 index.html 的 <code>const ENC_TPL=&quot;&quot;;</code> 那一行的兩個引號中間（在 GitHub 編輯畫面按 Ctrl+F 搜尋 <code>ENC_TPL=&quot;</code> 就會跳到那一行）。</li>
+</ol>
+<textarea id="encSrc" spellcheck="false" style="min-height:70px" placeholder='{"t":"檢驗報告","u":"https://docs.google.com/forms/...","q":[...]}'></textarea>
+<div class="bar" style="margin-top:6px"><label>密碼<input id="pw1" type="password" autocomplete="new-password" size="18"></label><label>再輸入一次<input id="pw2" type="password" autocomplete="new-password" size="18"></label><button class="alt" id="mkEnc">產生</button></div>
+<textarea id="encOut" readonly spellcheck="false" style="min-height:70px;margin-top:6px" placeholder="產生的亂碼會出現在這裡"></textarea>
+<div class="out"><button class="alt" id="copyEnc">複製亂碼</button></div>
+<div class="msg" id="encMsg"></div>
 </details>
 </div>
 </main>
@@ -2485,10 +2502,11 @@ function parse(text){
       let t=rest.replace(/\[.*$/,'').replace(/\s+(H|L|HH|LL|\*)\s*$/i,'').trim();
       if(/^not\s*found/i.test(t))v='Not Found';
       else if(ITEMS[hit][0]==='U_COL'){const L=t.replace(/\(.*$/,'').replace(/[^A-Za-z]/g,'').toUpperCase();v=['Yellow','L.Yellow','STRAW','AMBER'].find(x=>x.replace(/[^A-Za-z]/g,'').toUpperCase()===L)||t.replace(/\(.*$/,'').trim()}
-      else{const pm=t.match(/^\(\s*(\+\/-|[1-5]\+|-)\s*\)/);v=pm?pm[1]:t.replace(/\s*\(.*$/,'').replace(/\s*\/\s*HPF.*$/i,'').trim();if(/\s/.test(v)&&!/^\d+\s*-\s*\d+$/.test(v))v=v.split(/\s+/)[0];
+      else{const pm=t.match(/^\(\s*(\+\/-|[1-5]\+|-)\s*\)/);v=pm?pm[1]:t.replace(/\s*\(.*$/,'').replace(/\s*\/\s*HPF.*$/i,'').trim();if(/\s/.test(v)&&!/^\d+\s*[-~～〜–—－]\s*\d+$/.test(v))v=v.split(/\s+/)[0];
         if(/^neg/i.test(v))v='-';else if(/^(trace|±)/i.test(v))v='+/-';else if(/^normal/i.test(v))v='Normal';else if(/^pos/i.test(v))v='1+'}
       if(ITEMS[hit][5]!==Q){v=(t.match(/\d+(\.\d+)?/)||[''])[0]}
       if(ITEMS[hit][0]==='U_COL'){const o=['Yellow','L.Yellow','STRAW','AMBER'].find(x=>x.toUpperCase()===v.toUpperCase());if(o)v=o}
+      if(/^U_(RBC|WBC|EP)$/.test(ITEMS[hit][0]))v=v.replace(/\s*[~～〜–—－]\s*/g,'-').replace(/\s*-\s*/g,'-');  // 0~2 → 0-2
       const R=r[hit];R.n++;if(R.n===1)Object.assign(R,{v,unit:'',ref:'',flag:''});continue;
     }
     // 數值＝第一個「數字後面接單位」的地方（例如 97 mg/dL、prote0.330 mg/dL）；名稱裡的 25-OH、D3 不算
@@ -2498,6 +2516,7 @@ function parse(text){
     const rm=rest.match(/\[([^\]]*)\]/);if(rm)ref=rm[1].trim();
     const fm=rest.match(/(?:\]|\s)\s*(HH|LL|H|L|\*|↑|↓)\s*$/i);if(fm)flag=fm[1].toUpperCase().replace('↑','H').replace('↓','L');
     if(!ref){const m=rest.match(/(\d+(\.\d+)?)\s*[-~～]\s*(\d+(\.\d+)?)/g);if(m&&m.length)ref=m[m.length-1]}
+    if(/^(UTP|UMALB|UCRE)$/.test(ITEMS[hit][0]))v=v.replace(/^[<>]=?/,'');  // 尿液生化：去掉 < >，只留數值
     const R=r[hit];R.n++;if(R.n===1)Object.assign(R,{v,unit,ref,flag});
   }
   return{r,ign,date};
@@ -2530,13 +2549,23 @@ $('tb').addEventListener('change',e=>{const i=+e.target.dataset.i;if(isNaN(i))re
 function head(){let s=$('sid').value.trim().toUpperCase();const m=s.match(/^[A-Z]{2,3}([CD])(\d{1,4})$/);if(m){$('grp').value=m[1]==='C'?'CKD':'DM';s=m[2]}if(!/^\d{1,4}$/.test(s)){say('個案編號請填數字，例如 12 或 0012。',1);return null}const sid=s.padStart(4,'0');$('sid').value=sid;if(!$('dt').value){say('請填檢驗日期。',1);return null}return{sid,grp:$('grp').value,dt:$('dt').value.replace(/-/g,'/')}}
 function say(t,err){$('msg').textContent=t;$('msg').style.color=err?'var(--red)':'var(--ok)'}
 async function copy(t){try{await navigator.clipboard.writeText(t);say('已複製，可以貼上了。貼完記得按「全部清除」。')}catch(e){say('瀏覽器不允許自動複製，請改用 Ctrl+C。',1)}}
-$('copyRow').onclick=()=>{const h=head();if(!h)return;copy([h.dt,h.grp,h.sid,...rows.map(x=>x.v===''?'999':x.v)].join('\t'))};
-$('copyList').onclick=()=>{const h=head();if(!h)return;copy(['檢驗日期\t'+h.dt,'CKD / DM\t'+h.grp,'個案編號\t'+h.sid,...ITEMS.map((it,i)=>it[1]+'\t'+(rows[i].v===''?'999':rows[i].v))].join('\n'))};
+$('copyRow').onclick=()=>{const h=head();if(!h)return;copy([h.dt,h.grp,h.sid,...rows.map(x=>x.v)].join('\t'))};
+$('copyList').onclick=()=>{const h=head();if(!h)return;copy(['檢驗日期\t'+h.dt,'CKD / DM\t'+h.grp,'個案編號\t'+h.sid,...ITEMS.map((it,i)=>it[1]+'\t'+rows[i].v)].join('\n'))};
 $('codes').textContent=ITEMS.map(i=>i[0]+'＝'+i[1]).join('、');
 // 內建的表單預填對應（取得使用者的預先填入連結後寫入；只有題目代號，沒有病人資料）
 const BUILTIN_TPL={"base": "https://docs.google.com/forms/d/e/1FAIpQLSfVrkwbl-73UzmZMMTCUwomBZ-nV6__rNjb9nHCgGko9yZrpQ/viewform", "map": {"DATE": "entry.1103181466", "GROUP": "entry.734433249", "SID": "entry.1216912714", "BUN": "entry.1432473257", "CRE": "entry.33714182", "UA": "entry.1489641294", "HSCRP": "entry.1621979575", "TCHO": "entry.1337589097", "HDL": "entry.1629228248", "LDL": "entry.435980720", "TG": "entry.564761979", "GLUAC": "entry.907652295", "HBA1C": "entry.745179437", "HB": "entry.134620994", "HCT": "entry.1640204048", "RBC": "entry.1216370777", "WBC": "entry.1291415446", "MCV": "entry.53118247", "ALB": "entry.662799836", "CA": "entry.1568017055", "P": "entry.1596722336", "K": "entry.1845462028", "NA": "entry.3242209", "INS": "entry.28479554", "GOT": "entry.1850864658", "GPT": "entry.1653374822", "VITD": "entry.960006138", "FE": "entry.230675287", "TIBC": "entry.1674505771", "FERR": "entry.1357847736", "U_GLU": "entry.1920065676", "U_BIL": "entry.623063183", "U_KET": "entry.573232374", "U_SG": "entry.1400818071", "U_BLD": "entry.1858436386", "U_PH": "entry.1718854423", "U_PRO": "entry.928586388", "U_URO": "entry.1589478307", "U_NIT": "entry.736925151", "U_LEU": "entry.727071085", "U_RBC": "entry.725709137", "U_WBC": "entry.634224294", "U_EP": "entry.1950137875", "U_BAC": "entry.1716868683", "U_CAST": "entry.618392589", "U_CRY": "entry.992840190", "U_COL": "entry.2129468853", "U_TUR": "entry.411949013", "UTP": "entry.1470202551", "UMALB": "entry.884387174", "UCRE": "entry.930558085"}, "label": "模擬表單 v2（2026/12/05）"};
-let tpl=BUILTIN_TPL;try{tpl=JSON.parse(localStorage.getItem('labTpl')||'null')||BUILTIN_TPL}catch(e){}
-$('saveTpl').onclick=()=>{try{const u=new URL($('tpl').value.trim());if(!/docs\.google\.com$/.test(u.hostname))throw 0;
+// ↓ 加密的正式表單設定：把「產生加密設定」得到的亂碼貼在兩個引號中間
+const ENC_TPL="";
+let tpl=BUILTIN_TPL;try{tpl=JSON.parse(sessionStorage.getItem('labTplS')||'null')||JSON.parse(localStorage.getItem('labTpl')||'null')||BUILTIN_TPL}catch(e){}
+// 表單題目名稱 → 項目代碼（比對時忽略大小寫、空白與標點）
+const TITLE2CODE={'檢驗日期':'DATE','ckddm':'GROUP','個案編號':'SID','bun':'BUN','creatinine':'CRE','uricacid':'UA','hscrp':'HSCRP','cholesterol':'TCHO','hdlc':'HDL','ldlc':'LDL','tg':'TG','glucoseac':'GLUAC','hba1c':'HBA1C','hb':'HB','hct':'HCT','rbc':'RBC','wbc':'WBC','mcv':'MCV','albumin':'ALB','calcium':'CA','phosphorus':'P','potassium':'K','sodium':'NA','insulin':'INS','sgot':'GOT','sgpt':'GPT','vitamind325oh':'VITD','fe':'FE','serumirontibc':'TIBC','ferritineialambdachain':'FERR','ferritin':'FERR','glucose':'U_GLU','bilirubin':'U_BIL','ketone':'U_KET','specificgravity':'U_SG','stripblood':'U_BLD','ph':'U_PH','protein':'U_PRO','urobilinogen':'U_URO','nitrite':'U_NIT','leukocyte':'U_LEU','rbcurine':'U_RBC','wbcurine':'U_WBC','epcell':'U_EP','bacteria':'U_BAC','cast':'U_CAST','crystals':'U_CRY','color':'U_COL','turbidity':'U_TUR','totalprotein':'UTP','microalbumin':'UMALB','creatinineurine':'UCRE'};
+const tkey=t=>String(t).toLowerCase().replace(/[^a-z0-9\u4e00-\u9fff]/g,'');
+function tplFromJson(j){const map={},unk=[];(j.q||[]).forEach(([t,id])=>{const c=TITLE2CODE[tkey(t)];if(c&&!map[c])map[c]='entry.'+id;else unk.push(t)});
+  const u=new URL(j.u);if(!/docs\.google\.com$/.test(u.hostname))throw 0;return{tpl:{base:u.origin+u.pathname,map,label:j.t||'自訂表單'},unk}}
+$('resetTpl').onclick=()=>{try{localStorage.removeItem('labTpl')}catch(e){}tpl=BUILTIN_TPL;try{sessionStorage.removeItem('labTplS')}catch(e){}$('tplMsg').textContent='已改回內建：'+tplName()+'。';showTarget()};
+$('saveTpl').onclick=()=>{const raw=$('tpl').value.trim();if(raw.startsWith('{')){try{const{tpl:t,unk}=tplFromJson(JSON.parse(raw));tpl=t;try{localStorage.setItem('labTpl',JSON.stringify(t))}catch(e){}
+    const miss=['SID','DATE','GROUP'].concat(ITEMS.map(i=>i[0])).filter(c=>!t.map[c]);$('tplMsg').textContent='已儲存「'+t.label+'」'+Object.keys(t.map).length+' 題對應（只存在這台電腦的瀏覽器）。'+(miss.length?' 未對應：'+miss.join('、')+'。':'')+(unk.length?' 不認得的題目：'+unk.join('、')+'。':'')}catch(e){$('tplMsg').textContent='看不懂這段題目資料，請整段重新複製。'}return}
+  try{const u=new URL(raw);if(!/docs\.google\.com$/.test(u.hostname))throw 0;
   const codes=new Set(ITEMS.map(i=>i[0]).concat(['SID','DATE','GROUP']));const map={},unk=[];
   for(const[k,v0]of u.searchParams){if(!/^entry\.\d+$/.test(k))continue;const v=v0.trim().toUpperCase();
     if(codes.has(v))map[v]=k;else if(/^\d{4}-\d{2}-\d{2}$/.test(v0))map.DATE=k;else if(/^(CKD|DM)$/.test(v))map.GROUP=k;else unk.push([k,v0])}
@@ -2546,20 +2575,44 @@ $('saveTpl').onclick=()=>{try{const u=new URL($('tpl').value.trim());if(!/docs\.
   const miss=ITEMS.filter(i=>!map[i[0]]).map(i=>i[1]);
   $('tplMsg').textContent='已儲存 '+Object.keys(map).length+' 題對應。'+(lines.length?' 下拉、單選題依順序對應：'+lines.join('；')+'，請確認沒有錯位。':'')+(miss.length?' 未對應：'+miss.join('、')+'。':'');
 }catch(e){$('tplMsg').textContent='看不懂這個連結，請確認是「取得預先填入的連結」複製來的。'}};
+const tplName=()=>tpl===BUILTIN_TPL?(BUILTIN_TPL.label||'內建表單'):tpl.src==='enc'?((tpl.label||'正式表單')+'（已解鎖）'):((tpl.label||'自訂表單')+'（這台電腦儲存）');
+// 加密／解密：瀏覽器內建 Web Crypto（PBKDF2 + AES-GCM），不連網
+const b64=u=>btoa(String.fromCharCode(...u)),ub64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+async function kdf(pw,salt){const k=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveKey']);return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:310000,hash:'SHA-256'},k,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])}
+async function encTpl(obj,pw){const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));const ct=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},await kdf(pw,salt),new TextEncoder().encode(JSON.stringify(obj))));return 'v1.'+b64(salt)+'.'+b64(iv)+'.'+b64(ct)}
+async function decTpl(str,pw){const[v,a,b,c]=str.trim().split('.');if(v!=='v1'||!c)throw new Error('format');const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:ub64(b)},await kdf(pw,ub64(a)),ub64(c));return JSON.parse(new TextDecoder().decode(pt))}
+function showTarget(){$('target').textContent='目前送往：'+tplName()+(ENC_TPL&&tpl.src!=='enc'?'　（輸入密碼可切到正式表單）':'')}
+async function unlock(){const pw=$('pw').value;if(!pw)return;
+  if(!ENC_TPL){$('target').textContent='這個版本還沒放入加密設定，目前送往：'+tplName();return}
+  $('target').textContent='解鎖中…';
+  try{const t=await decTpl(ENC_TPL,pw);t.src='enc';tpl=t;try{sessionStorage.setItem('labTplS',JSON.stringify(t))}catch(e){}$('pw').value='';showTarget()}
+  catch(e){$('pw').value='';$('target').textContent='密碼不對，請再試一次。目前送往：'+tplName()}}
+$('unlock').onclick=unlock;$('pw').addEventListener('keydown',e=>{if(e.key==='Enter')unlock()});
+$('mkEnc').onclick=async()=>{const m=$('encMsg');m.style.color='var(--red)';
+  const a=$('pw1').value,b=$('pw2').value;if(a.length<10){m.textContent='密碼至少 10 碼。';return}if(a!==b){m.textContent='兩次密碼不一樣。';return}
+  let r;try{r=tplFromJson(JSON.parse($('encSrc').value.trim()))}catch(e){m.textContent='看不懂題目資料，請整段重新貼上。';return}
+  const miss=['SID','DATE','GROUP'].concat(ITEMS.map(i=>i[0])).filter(c=>!r.tpl.map[c]);
+  r.tpl.label='正式表單「'+r.tpl.label+'」';
+  m.textContent='產生中…';try{const s=await encTpl(r.tpl,a);if(JSON.stringify(await decTpl(s,a))!==JSON.stringify(r.tpl))throw 0;$('encOut').value=s;$('pw1').value=$('pw2').value='';
+    m.style.color='var(--ok)';m.textContent='已產生「'+r.tpl.label+'」'+Object.keys(r.tpl.map).length+' 題的加密設定，已自我驗證可解開。'+(miss.length?' 注意，未對應：'+miss.join('、')+'。':'')+' 密碼請自己記好，這裡不會保存。'}
+  catch(e){m.textContent='這個瀏覽器無法加密，請改用 Chrome 或 Edge 最新版。'}};
+$('copyEnc').onclick=async()=>{const v=$('encOut').value;if(!v)return;try{await navigator.clipboard.writeText(v);$('encMsg').textContent='已複製亂碼。'}catch(e){$('encOut').select();$('encMsg').textContent='請按 Ctrl+C 複製。'}};
 function buildUrl(){const h=head();if(!h)return null;if(!tpl){say('還沒有表單預填對應，請先在下方設定。',1);return null}
   const q=new URLSearchParams({usp:'pp_url'});const put=(c,v)=>{if(tpl.map[c])q.append(tpl.map[c],v)};
   put('SID',h.sid);put('DATE',h.dt.replace(/\//g,'-'));put('GROUP',h.grp);ITEMS.forEach((it,i)=>{const v=rows[i].v;if(v===''&&it[5]===Q)return;
     if((it[0]==='U_CAST'||it[0]==='U_CRY')&&tpl.map[it[0]]&&!/^not\s*found$/i.test(v)){q.append(tpl.map[it[0]],'__other_option__');q.append(tpl.map[it[0]]+'.other_option_response',v);return}
-    put(it[0],v===''?'999':v)});
+    if(v!=='')put(it[0],v)});
   return tpl.base+'?'+q.toString()}
 $('openForm').onclick=()=>{const u=buildUrl();if(!u)return;
   const a=document.createElement('a');a.href=u;a.target='_blank';a.rel='noopener';document.body.appendChild(a);a.click();a.remove();
-  say('已開啟表單，請在表單上再核對一次再送出。')};
+  say('已開啟「'+tplName()+'」，請在表單上再核對一次再送出。')};
 $('showQR').onclick=()=>{const u=buildUrl();if(!u)return;try{const qr=qrcode(0,'L');qr.addData(u,'Byte');qr.make();
   const n=qr.getModuleCount(),cell=Math.max(2,Math.floor(Math.min(520,window.innerWidth-60)/(n+8)));
   $('qr').innerHTML=qr.createSvgTag(cell,cell*4);$('qrbox').hidden=false;$('qrbox').scrollIntoView({block:'center'});
-  say('QR 已產生。掃完請按「全部清除」。')}catch(e){say('網址太長，無法做成 QR，請改用「在這台電腦開啟表單」。',1)}};
+  say('QR 已產生，送往：'+tplName()+'（表單代號 …'+tpl.base.split('/').slice(-2,-1)[0].slice(-6)+'）。掃完請按「全部清除」。')}catch(e){say('網址太長，無法做成 QR，請改用「在這台電腦開啟表單」。',1)}};
 $('clear').onclick=()=>{$('qr').innerHTML='';$('qrbox').hidden=true;$('raw').value='';$('sid').value='';$('dt').value='';rows=blank();render(null);say('已清除。')};
+$('saveTpl').addEventListener('click',()=>showTarget());
+showTarget();
 $('demo').onclick=()=>{$('sid').value='0012';$('grp').value='CKD';$('dt').value='';
 $('raw').value=`模擬報告（虛構數值，排版仿院內 PDF）
 檢體類別:血液(Blood)      
